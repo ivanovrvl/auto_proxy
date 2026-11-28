@@ -185,6 +185,33 @@ class Watchdog(BaseProcess):
         for child in parent.children(recursive=True):
             child.kill()
 
+class ProcessKiller(BaseProcess):
+
+    def __init__(self):
+        super().__init__()
+        self._kill = False
+
+    def _process(self):
+        if self._kill:
+            self.schedule_delay(1)
+            parent = psutil.Process(os.getpid())
+            for child in parent.children(recursive=True):
+                child.kill()
+            parent.kill()
+            #sys.exit(130)
+
+    def kill(self):
+        if not self._kill:
+            self._kill = True
+            self.signal()
+
+    def is_killing(self) -> bool:
+        return self._kill
+
+    def check(self):
+        if self._kill:
+            raise Exception("Killing")
+
 def download_if_modified(url, file_name:str, metafile_name:str, timeout=30, proxies=None):
     """
     Скачивает файл по URL и сохраняет в local_path, используя условные запросы HTTP.

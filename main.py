@@ -1,8 +1,8 @@
 import random
-import os
+import os, sys
 import time
 from threading import Event
-from utils import BaseProcess, Watchdog, download_if_modified
+from utils import BaseProcess, Watchdog, ProcessKiller, download_if_modified
 import pickle
 
 import requests
@@ -27,6 +27,9 @@ proxies = {"http":proxy, "https":proxy}
 
 with open('route.json', 'r') as f:
     route_json = json.load(f)
+
+killer = ProcessKiller()
+killer.start()
 
 class TimeoutController(BaseProcess):
 
@@ -75,6 +78,7 @@ class ProxyTestResult:
         return self.url
 
 def check_speed(p: SingBoxProxy):
+    killer.check()
     started = time.time()
     response = p.request("GET", "http://ipv4.download.thinkbroadband.com/5MB.zip", timeout=30)
     if response.status_code != 200:
@@ -87,6 +91,7 @@ def check_speed(p: SingBoxProxy):
             return 5.0 / t
 
 def test_proxy(url:str) -> ProxyTestResult:
+    killer.check()
     res = ProxyTestResult()
     res.url = url
     res.is_ok = False
@@ -689,6 +694,11 @@ class ProxyProcessController(BaseProcess):
             self._process_started = datetime.now()
             self.schedule_delay(3)
 
+    def _on_error(self, e:Exception):
+        if '[Errno 24] Too many open files' in str(e):
+            killer.kill()
+        super()._on_error(e)
+
     def set_proxy(self, proxy:str):
         if proxy == self._proxy:
             return
@@ -753,11 +763,11 @@ class MqttSender(BaseProcess):
 
     def _send(self, mq, state:str, send_config:bool):
         if send_config:
-            mq.publish("homeassistant/sensor/auto_proxy/wl/config",
+            mq.publish("homeassistant/sensor/internet_wl/config",
                 """{
                 "name": "Белые списки",
                 "unique_id": "internet_wl",
-                "state_topic": "homeassistant/auto_proxy/state",
+                "state_topic": "dacha/internet",
                 "payload_on": "on",
                 "payload_off": "off",
                 "value_template": "{{ value_json.wl }}",
@@ -766,16 +776,16 @@ class MqttSender(BaseProcess):
                 "retain": true
                 }"""
             )
-            mq.publish("homeassistant/sensor/auto_proxy/proxy_type/config",
+            mq.publish("homeassistant/sensor/internet_proxy/config",
                 """{
                 "name": "Интернет",
                 "unique_id": "internet_proxy",
-                "state_topic": "homeassistant/auto_proxy/state",
+                "state_topic": "dacha/internet",
                 "value_template": "{{ value_json.type }}",
                 "retain": true
                 }"""
             )
-        mq.publish("homeassistant/auto_proxy/state", state)
+        mq.publish("dacha/internet", state)
 
     def _process(self):
         is_whitelists = self.internet_checker.is_whitelists
@@ -800,7 +810,6 @@ class MqttSender(BaseProcess):
                 self._next_send = self.schedule_delay(5)
             else:
                 self._next_send = self.schedule_delay(300)
-
 
     def get_status(self)->dict:
         res = super().get_status()
@@ -897,6 +906,14 @@ if __name__ == '__main__':
                     return
                 elif self.path == '/check':
                     proxy_checker.check()
+                elif self.path == '/kill':
+                    killer.kill()
+                    self.send_response(200)
+                    send_default_headers(self)
+                    self.send_header('Content-type', 'text/plain')
+                    self.end_headers()
+                    self.wfile.write("Killing")
+                    return
                 else:
                     self.send_response(404)
                     send_default_headers(self)

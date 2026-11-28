@@ -236,9 +236,10 @@ class ProxyListLoader(BaseProcess):
         self._load_started = None
         self._load_completed = None
         self._load_error = None
-        self.file_name = "proxies.txt"
-        self.file_url = "https://raw.githubusercontent.com/whoahaow/rjsxrd/refs/heads/main/githubmirror/bypass/bypass-all.txt"
+        self.file_name = "proxies.txt"        
         #self.file_url = "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/refs/heads/main/WHITE-CIDR-RU-all.txt"
+        #self.file_url = "https://raw.githubusercontent.com/whoahaow/rjsxrd/refs/heads/main/githubmirror/bypass/bypass-all.txt"
+        self.file_url = "https://raw.githubusercontent.com/zieng2/wl/main/vless_universal.txt"
 
     def _fetch_proxies_internal(self, proxies=None):
         tmp_file_name = "1.tmp"
